@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Virtual Sydney, Nova Scotia</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -114,7 +114,7 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
 }
 @media (prefers-reduced-motion: reduce){ #card{transition:none} }
 </style>
-
+</head><body>
 <div id="stage"></div>
 
 <div id="hud">
@@ -183,6 +183,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const $ = s => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isTouch = matchMedia('(pointer: coarse)').matches;
 
 /* ---------- deterministic random ---------- */
 let seed = 902;
@@ -264,7 +265,7 @@ const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 const hemi = new THREE.HemisphereLight(0xbcd9ef, 0x4a5a3a, 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e0, 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(matchMedia('(pointer: coarse)').matches ? 1024 : 2048, matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
+sun.shadow.mapSize.setScalar(isTouch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left:-260, right:260, top:260, bottom:-260, near:10, far:1600 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
@@ -313,7 +314,7 @@ const waterMat = new THREE.MeshStandardMaterial({ color:0x2f6278, roughness:.22,
 const water = new THREE.Mesh(new THREE.PlaneGeometry(10000,10000).rotateX(-Math.PI/2), waterMat);
 water.position.y = 0; water.receiveShadow = true; scene.add(water);
 
-/* ---------- roads, boardwalk, trails (draped ribbons) ---------- */
+/* ---------- roads and boardwalk (draped ribbons) ---------- */
 const ROADS = [];   // [ [x,z], ... ] polylines used for lot placement and the map
 class Ribbon {
   constructor(){ this.p=[]; this.i=[]; }
@@ -330,10 +331,9 @@ class Ribbon {
   }
   mesh(mat){ const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p,3)); g.setIndex(this.i); g.computeVertexNormals(); const m=new THREE.Mesh(g,mat); m.receiveShadow=true; return m; }
 }
-const roads = new Ribbon(), walks = new Ribbon(), trails = new Ribbon();
+const roads = new Ribbon(), walks = new Ribbon();
 const STREETS = []; // named, for labels
 function road(pts, w=9, opts={}, name=null){ roads.add(pts, w, opts); ROADS.push(pts); if (name) STREETS.push({name, pts}); }
-const range = (a,b,s) => { const r=[]; for(let v=a; v<=b+1e-6; v+=s) r.push(v); return r; };
 
 // every drivable street, as mapped in OpenStreetMap
 for (const r of ROAD_INFO) road(r.pts, r.cls, r.bridge ? { minY:3.6 } : {});
@@ -346,8 +346,7 @@ walks.add(GEO.walk, 7, { minY:1.6, lift:.55 });
 
 const asphalt = new THREE.MeshStandardMaterial({ color:0x3b3e42, roughness:.9, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2 });
 const boards = new THREE.MeshStandardMaterial({ color:0x8c6a46, roughness:.85, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3 });
-const gravel = new THREE.MeshStandardMaterial({ color:0xbcae8c, roughness:1, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2 });
-scene.add(roads.mesh(asphalt), walks.mesh(boards), trails.mesh(gravel));
+scene.add(roads.mesh(asphalt), walks.mesh(boards));
 
 /* ---------- textures ---------- */
 function windowTex(cols, rows, { emissive=false, wall='#ffffff', glass='#3a4b57', litRatio=.6, door=false }={}){
@@ -364,7 +363,6 @@ function windowTex(cols, rows, { emissive=false, wall='#ffffff', glass='#3a4b57'
   if (door && !emissive){ g.fillStyle='#4a3a2e'; g.fillRect(W*.42, H*.78, W*.16, H*.22); }
   const t=new THREE.CanvasTexture(cv); t.colorSpace = emissive ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy=4; return t;
 }
-const lampState = { windows:0 };
 function facadeMats(cols, rows, opts={}){
   const wall = new THREE.MeshStandardMaterial({ map:windowTex(cols,rows,opts), emissiveMap:windowTex(cols,rows,{...opts, emissive:true}), emissive:0xffc985, emissiveIntensity:0, roughness:.85 });
   const top = new THREE.MeshStandardMaterial({ color:0x55585a, roughness:.95 });
@@ -395,7 +393,7 @@ function roadClear(x,z,r){
   return true;
 }
 const EXCLUDE = [];
-const excluded = (x,z,r) => EXCLUDE.some(e => e.rect ? (x>e.x0-r && x<e.x1+r && z>e.z0-r && z<e.z1+r) : Math.hypot(x-e.x,z-e.z) < e.r + r);
+const excluded = (x,z,r) => EXCLUDE.some(e => Math.hypot(x-e.x,z-e.z) < e.r + r);
 
 /* ---------- landmarks ---------- */
 const LM = GEO.lm;
@@ -427,8 +425,8 @@ const LANDMARKS = [
   { id:'harbour', name:'Sydney Harbour', kind:'Natural harbour', at:[-900,-300], r:0, view:{az:135,dist:900,h:260,lookY:0},
     text:"One of the largest natural harbours on the Atlantic coast. Westmount lies across the South Arm, and North Sydney's ferry terminal for Newfoundland sits on the far shore." }
 ];
-for (const L of LANDMARKS) if (L.r && L.id!=='charlotte' && L.id!=='pier' && L.id!=='harbour') EXCLUDE.push({ x:L.at[0], z:L.at[1], r: L.id==='openhearth' ? 0 : Math.min(L.r, 45) });
-EXCLUDE.push({ x:LM.openhearth[0], z:LM.openhearth[1], r:260 }, { x:LM.wentworth[0], z:LM.wentworth[1], r:120 }, { x:LM.centre200[0], z:LM.centre200[1], r:60 }, { x:LM.membertou[0], z:LM.membertou[1], r:70 });
+const EXCLUDE_R = { openhearth:260, wentworth:120, centre200:60, membertou:70 };   // larger clear zones; other landmarks clear up to 45 m
+for (const L of LANDMARKS) if (L.r && !['charlotte','pier','harbour'].includes(L.id)) EXCLUDE.push({ x:L.at[0], z:L.at[1], r: EXCLUDE_R[L.id] ?? Math.min(L.r, 45) });
 
 const std = (color, o={}) => new THREE.MeshStandardMaterial({ color, roughness:.8, ...o });
 function addMesh(parent, geo, mat, x=0, y=0, z=0, cast=true){ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow=cast; m.receiveShadow=true; parent.add(m); return m; }
@@ -522,7 +520,6 @@ const shipLights = [];
   addMesh(g, new THREE.BoxGeometry(.2,3.2,1.8), std(0x3b2a20), -11.05, 1.6, 0);
   addFoot(x,z,13);
 }
-/* (St. George's church removed: no confirmed location) */
 /* Heritage houses */
 for (const [id, wall, roof, rot] of [['cossit',0x8a7d6c,0x3c3a38,0],['jost',0xe9e2cf,0x51463d,Math.PI]]){
   const L = LANDMARKS.find(l=>l.id===id), [x,z]=L.at, y=groundH(x,z)-.3;
@@ -636,8 +633,9 @@ function lotsAlong(pts, { side=0, spacing=17, kind='house', setback=5, zone=null
   }
 }
 // downtown core: towers and shops around Charlotte, Esplanade and George; houses everywhere else
+const coreDist = (x,z) => Math.hypot(x+60, z+250);
 const lotZone = (x,z) => {
-  const d = Math.hypot(x+60, z+250);
+  const d = coreDist(x,z);
   if (d < 230) return rng()<.22 ? 'tower' : (rng()<.75 ? 'shop' : 'house');
   if (d < 520) return rng()<.3 ? 'shop' : 'house';
   return 'house';
@@ -658,12 +656,12 @@ const inReal = (x,z) => x>REAL.x0 && x<REAL.x1 && z>REAL.z0 && z<REAL.z1;
     for (let j=0;j<cnt;j++){ const q=P[j], r=P[(j+1)%cnt]; a+=q[0]*r[1]-r[0]*q[1]; } a=Math.abs(a)/2;
     const rad = Math.sqrt(a)*.5;
     if (landM(cx,cz) < 2 || excluded(cx,cz,Math.min(rad,20))) continue;
-    const d = Math.hypot(cx+60, cz+250), core = d < 230;
+    const core = coreDist(cx,cz) < 230;
     const h = tagged || (a>1200 ? (core?12:7) : core ? (a>250 ? rand(10,19) : rand(7,10)) : a<150 ? rand(4,5.5) : rand(6,8.5));
     const pal = a>1200 ? [0x9aa1a5,0xb4b0a6,0x8e9aa3] : core && a>250 ? SHOP_COLORS : HOUSE_COLORS;
     wall.set(pick(pal));
     const shape = new THREE.Shape(P.map(q => new THREE.Vector2(q[0], -q[1])));
-    const g = new THREE.ExtrudeGeometry(shape, { depth:h, bevelEnabled:false }).toNonIndexed();
+    const g = new THREE.ExtrudeGeometry(shape, { depth:h, bevelEnabled:false });
     g.rotateX(-Math.PI/2);
     let base = 1e9; for (const q of P) base = Math.min(base, groundH(q[0],q[1])); base -= .5;
     const gp=g.attributes.position.array, gn=g.attributes.normal.array;
@@ -694,7 +692,7 @@ for (let i=0;i<500;i++) tryTree(LM.openhearth[0]+rand(-190,190), LM.openhearth[1
 for (let i=0;i<20000 && trees.length<11000;i++){
   const x=rand(-3200,3200), z=rand(-3900,2900);
   if (landM(x,z) < 8) continue;
-  if (x>-700 && x<1500 && z>-2800 && z<2300) continue;   // built-up area
+  if (inReal(x,z)) continue;   // built-up area
   if (rng()<.55) tryTree(x,z, rand(.9,1.4));
 }
 
@@ -738,9 +736,9 @@ function labelSprite(title, sub, accent=true){
 const labels = [];
 function makeLabels(){
   for (const l of labels) scene.remove(l.sp); labels.length = 0;
-  const heights = { fiddle:22, pavilion:20, stpat:20, stgeorge:34, cossit:14, jost:14, charlotte:22, centre200:30, openhearth:30, pier:45, ukr:30, wentworth:22, membertou:24, harbour:60 };
-  for (const L of LANDMARKS){ const sp=labelSprite(L.name, L.kind); const [x,z]=L.at; sp.position.set(x, Math.max(groundH(x,z),0)+(heights[L.id]||20), z); scene.add(sp); labels.push({ sp, base:1, far: L.id==='harbour'||L.id==='pier'||L.id==='openhearth' ? 4000 : 1600, near:0 }); }
-  for (const s of STREETS){ const mid=s.pts[Math.floor(s.pts.length/2)]; const a=s.pts[0], b=s.pts[s.pts.length-1]; const x=s.pts.length>2?mid[0]:(a[0]+b[0])/2, z=s.pts.length>2?mid[1]:(a[1]+b[1])/2; const sp=labelSprite(s.name, null, false); sp.position.set(x, groundH(x,z)+5, z); scene.add(sp); labels.push({ sp, base:.55, far:420, near:0 }); }
+  const heights = { fiddle:22, pavilion:20, stpat:20, cossit:14, jost:14, charlotte:22, centre200:30, openhearth:30, pier:45, ukr:30, wentworth:22, membertou:24, harbour:60 };
+  for (const L of LANDMARKS){ const sp=labelSprite(L.name, L.kind); const [x,z]=L.at; sp.position.set(x, Math.max(groundH(x,z),0)+(heights[L.id]||20), z); scene.add(sp); labels.push({ sp, base:1, far: L.id==='harbour'||L.id==='pier'||L.id==='openhearth' ? 4000 : 1600 }); }
+  for (const s of STREETS){ const mid=s.pts[Math.floor(s.pts.length/2)]; const a=s.pts[0], b=s.pts[s.pts.length-1]; const x=s.pts.length>2?mid[0]:(a[0]+b[0])/2, z=s.pts.length>2?mid[1]:(a[1]+b[1])/2; const sp=labelSprite(s.name, null, false); sp.position.set(x, groundH(x,z)+5, z); scene.add(sp); labels.push({ sp, base:.55, far:420 }); }
 }
 
 /* ---------- player / controls ---------- */
@@ -759,7 +757,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 
-let drag=null;
+let drag=null, snapshot=false;
 const cv = renderer.domElement; cv.tabIndex = 0;
 cv.addEventListener('pointerdown', e => { drag={ id:e.pointerId, x:e.clientX, y:e.clientY }; cv.setPointerCapture(e.pointerId); cv.focus(); });
 cv.addEventListener('pointermove', e => { if(!drag||drag.id!==e.pointerId) return; const s = e.pointerType==='touch' ? .006 : .0042; player.yaw += (e.clientX-drag.x)*s; player.pitch = clamp(player.pitch + (e.clientY-drag.y)*s, -1.45, 1.45); drag.x=e.clientX; drag.y=e.clientY; if(flight){flight=null; stopTour();} });
@@ -768,7 +766,6 @@ cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', 
 
 // touch joystick
 const joy = { x:0, y:0, id:null };
-const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch){ document.body.classList.add('touch'); $('#joy').hidden=false; }
 {
   const el=$('#joy'), knob=el.querySelector('i');
@@ -816,7 +813,7 @@ function applyTod(dt){
   waterMat.color.copy(cur.water); stars.material.opacity=cur.stars; lampMat.opacity=cur.lamp; renderer.toneMappingExposure=cur.exp;
   for (const m of ALL_WALLS) m.emissiveIntensity = cur.win;
 }
-todDone=false; snapTod();
+snapTod();
 
 /* ---------- flights & tour ---------- */
 let flight=null, tour=null;
@@ -862,7 +859,7 @@ if (navigator.xr && navigator.xr.isSessionSupported){
   navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok){ vrBtn.disabled=false; vrBtn.textContent='Enter VR'; vrBtn.title='Open in your VR headset'; } }).catch(()=>{});
 }
 vrBtn.onclick = async () => {
-  const cur = renderer.xr.getSession(); if (cur){ cur.end(); return; }
+  const active = renderer.xr.getSession(); if (active){ active.end(); return; }
   try {
     const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures:['local-floor','bounded-floor'] });
     renderer.xr.setReferenceSpaceType('local-floor'); await renderer.xr.setSession(s);
@@ -912,16 +909,15 @@ const GULLS = (() => {
   const L = new THREE.InstancedMesh(wing(-1), mat, n), R = new THREE.InstancedMesh(wing(1), mat, n);
   for (const m of [L,R]){ m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
   const birds = Array.from({length:n}, () => ({ a:rng()*6.283, r:rand(35,110), w:rand(.12,.3)*(rng()<.5?-1:1), h:rand(14,45), ph:rng()*6.283, f:rand(5,8), ox:rand(-60,60), oz:rand(-60,60) }));
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1,1,1), sc = new THREE.Vector3();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qL = new THREE.Quaternion(), qR = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), Z = new THREE.Vector3(0,0,1), sc = new THREE.Vector3().setScalar(1.6);
   return { update(t, dt){
     birds.forEach((b,i) => {
       b.a += b.w*dt;
       p.set(cx+b.ox+Math.cos(b.a)*b.r, b.h+Math.sin(t*.4+b.ph)*3, cz+b.oz+Math.sin(b.a)*b.r);
       const yaw = -b.a + (b.w>0 ? Math.PI : 0), flap = Math.sin(t*b.f+b.ph)*.55;
-      sc.setScalar(1.6);
       e.set(0,yaw+Math.PI/2,0); q.setFromEuler(e);
-      const qL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -flap).premultiply(q);
-      const qR = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),  flap).premultiply(q);
+      qL.setFromAxisAngle(Z, -flap).premultiply(q);
+      qR.setFromAxisAngle(Z,  flap).premultiply(q);
       L.setMatrixAt(i, m4.compose(p, qL, sc)); R.setMatrixAt(i, m4.compose(p, qR, sc));
     });
     L.instanceMatrix.needsUpdate = R.instanceMatrix.needsUpdate = true;
@@ -1011,9 +1007,9 @@ setMode('walk');
     history.replaceState(null,'',`#v=${player.x.toFixed(0)},${player.z.toFixed(0)},${player.y.toFixed(1)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${player.mode}`); }, 1000);
 }
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(makeLabels, makeLabels);
-let dprMax = Math.min(devicePixelRatio, 2), slow = 0, fast = 0;
-function setDpr(v){ dprMax = v; renderer.setPixelRatio(v); renderer.setSize(innerWidth, innerHeight); }
-let snapshot = false;
+const DPR_CAP = Math.min(devicePixelRatio, 2);
+let dprMax = DPR_CAP, slow = 0, fast = 0;
+function setDpr(v){ dprMax = v; renderer.setPixelRatio(v); }
 renderer.setAnimationLoop(() => {
   const raw = clock.getDelta(), dt = Math.min(raw, .05); update(dt); renderer.render(scene,camera);
   if (snapshot){ snapshot = false; renderer.domElement.toBlob(b => { const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='sydney-vr.png'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }); }
@@ -1021,7 +1017,7 @@ renderer.setAnimationLoop(() => {
   // adaptive resolution: step the pixel ratio down on sustained slow frames, back up when there is headroom
   if (raw > .034){ slow++; fast = 0; } else if (raw < .019){ fast++; slow = 0; } else slow = fast = 0;
   if (slow > 45 && dprMax > 1){ setDpr(Math.max(1, dprMax - .25)); slow = 0; }
-  else if (fast > 600 && dprMax < Math.min(devicePixelRatio, 2)){ setDpr(Math.min(Math.min(devicePixelRatio, 2), dprMax + .25)); fast = 0; }
+  else if (fast > 600 && dprMax < DPR_CAP){ setDpr(Math.min(DPR_CAP, dprMax + .25)); fast = 0; }
 });
 $('#loading').hidden = true;
 </script>
