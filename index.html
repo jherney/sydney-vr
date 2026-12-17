@@ -49,6 +49,12 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
 #side header{display:flex;align-items:baseline;justify-content:space-between;padding:12px 14px 8px}
 #side h2{margin:0;font-family:var(--f-display);font-stretch:80%;font-weight:700;font-size:15px;letter-spacing:.08em;text-transform:uppercase}
 #side header small{font-family:var(--f-mono);color:var(--muted);font-size:10.5px}
+#goto{display:flex;gap:6px;padding:0 10px 8px}
+#goto input{flex:1;min-width:0;box-sizing:border-box;padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--fog);font:13px var(--f-body)}
+#goto input:focus-visible{outline:2px solid var(--ember);outline-offset:-1px}
+#goto .btn{padding:7px 10px}
+#gotoMsg{margin:-4px 12px 6px;font-size:11.5px;color:var(--muted);min-height:0}
+#gotoMsg:empty{display:none}
 #places{list-style:none;margin:0;padding:0 6px 6px;overflow:auto;min-height:0;flex:1}
 #places button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 8px;padding:7px 8px;border-radius:7px}
 #places button:hover,#places button:focus-visible{background:rgba(240,132,66,.12)}
@@ -131,6 +137,12 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
 
   <aside id="side" class="panel" data-open="false" aria-label="Places and controls">
     <header><h2>Places</h2><small>tap to fly</small></header>
+    <form id="goto" role="search">
+      <input id="gotoInput" type="search" list="gotoList" placeholder="Place, street or lat, lon" aria-label="Go to a place, street or coordinates" autocomplete="off">
+      <button class="btn" type="submit">Go</button>
+      <datalist id="gotoList"></datalist>
+    </form>
+    <p id="gotoMsg" role="status"></p>
     <ol id="places"></ol>
     <div id="controls">
       <button class="btn" id="placesToggle" aria-expanded="false">Places</button>
@@ -758,6 +770,7 @@ const player = { x:LM.fiddle[0]+20, z:LM.fiddle[1]-20, y:4, yaw:0, pitch:0, mode
 { const L=LANDMARKS[0]; const dx=L.at[0]-player.x, dz=L.at[1]-player.z; player.yaw=Math.atan2(-dx,-dz)+.12; player.pitch=.2; }
 const keys = new Set();
 addEventListener('keydown', e => {
+  if (e.target.matches && e.target.matches('input')) return;   // typing in the search box must not move the player
   if (e.target.closest && e.target.closest('button') && (e.key===' '||e.key==='Enter')) return;
   const k=e.key.toLowerCase();
   if (!$('#help').hidden){ if (k==='escape') $('#startBtn').click(); return; }
@@ -848,6 +861,37 @@ function startTour(){ tour={ i:-1, wait:0 }; $('#tourBtn').setAttribute('aria-pr
 function stopTour(){ if(!tour) return; tour=null; $('#tourBtn').setAttribute('aria-pressed','false'); }
 function nextStop(){ tour.i=(tour.i+1)%LANDMARKS.length; tour.wait=7; flyTo(LANDMARKS[tour.i]); }
 $('#tourBtn').onclick = toggleTour;
+
+/* ---------- go to: landmark, street name or "lat, lon" ---------- */
+{
+  const fromLat = lat => ORIGIN.z - (lat-ORIGIN.lat)*111132;
+  const fromLon = lon => ORIGIN.x + (lon-ORIGIN.lon)*111320*Math.cos(ORIGIN.lat*Math.PI/180);
+  const streets = new Map();   // name -> midpoint of its longest OSM segment
+  for (const r of ROAD_INFO){ if (!r.name) continue; const len=r.pts.length; if ((streets.get(r.name)?.len ?? 0) < len) streets.set(r.name, { len, at:r.pts[len>>1] }); }
+  const entries = [...LANDMARKS.map(L => ({ name:L.name, L })), ...[...streets].map(([name,{at}]) => ({ name, at }))];
+  $('#gotoList').append(...entries.map(e => Object.assign(document.createElement('option'), { value:e.name })));
+  const inMap = (x,z) => x>=-3300 && x<=3300 && z>=-3900 && z<=2900;
+  const spot = (at, name) => ({ id:null, name, at, view:{ az:(player.yaw*180/Math.PI+180)%360, dist:90, h:60, lookY:0 } });
+  $('#goto').onsubmit = e => {
+    e.preventDefault();
+    const q = $('#gotoInput').value.trim(), ql = q.toLowerCase(), msg = $('#gotoMsg'); msg.textContent = '';
+    if (!q) return;
+    let target = null;
+    const c = /^(-?\d+(?:\.\d+)?)\s*°?\s*N?\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*°?\s*W?$/i.exec(q);
+    if (c){
+      const x = fromLon(-Math.abs(+c[2])), z = fromLat(+c[1]);   // Sydney is west of Greenwich: accept 60.19 or -60.19
+      if (!inMap(x,z)){ msg.textContent = 'Those coordinates are outside the model.'; return; }
+      target = spot([x,z], q);
+      msg.textContent = `Flying to ${q}.`;
+    } else {
+      const hit = entries.find(e => e.name.toLowerCase()===ql) || entries.find(e => e.name.toLowerCase().startsWith(ql)) || entries.find(e => e.name.toLowerCase().includes(ql));
+      if (!hit){ msg.textContent = `No place or street matches "${q}".`; return; }
+      target = hit.L || spot(hit.at, hit.name);
+      msg.textContent = `Flying to ${hit.name}.`;
+    }
+    stopTour(); flyTo(target); $('#gotoInput').blur(); if (innerWidth<=720) setSheet(false);
+  };
+}
 
 /* ---------- places list ---------- */
 {
