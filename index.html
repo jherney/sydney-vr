@@ -167,6 +167,7 @@ body.touch #hint{display:none}
   body.sheet :is(#brand,#mode-chip){visibility:hidden}
   #side{max-width:760px;grid-template:"head head head" auto "goto map ctl" auto "msg map ctl" auto "list map ctl" minmax(0,1fr) / minmax(0,1fr) auto 176px;overflow:auto}
   #side #mapwrap{align-self:start;margin:0}
+  #minimap{width:clamp(136px,100dvh - 180px,220px);height:clamp(136px,100dvh - 180px,220px)}
   #controls{align-content:start;padding:0 10px 8px}
 }
 @media (prefers-reduced-motion: reduce){ #card,#side{transition:none} }
@@ -415,9 +416,9 @@ scene.add(stars);
   geo.computeVertexNormals();
   { const a=geo.index.array, keep=[]; for (let i=0;i<a.length;i+=3) if (Math.max(pos.getY(a[i]),pos.getY(a[i+1]),pos.getY(a[i+2])) > -.2) keep.push(a[i],a[i+1],a[i+2]); geo.setIndex(keep); }   // the water is opaque: skip the hidden seabed
   const mat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.95 });
-  mat.onBeforeCompile = sh => { sh.uniforms.noiseT = { value:noiseTex };
+  mat.onBeforeCompile = sh => { sh.uniforms.noiseT = { value:noiseTex }; sh.uniforms.uNight = uNight; sh.uniforms.uLamp = { value:lampMap };
     sh.vertexShader = 'varying vec2 vGr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGr = position.xz;');
-    sh.fragmentShader = 'varying vec2 vGr; uniform sampler2D noiseT;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'varying vec2 vGr; uniform sampler2D noiseT, uLamp; uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', 'if (uNight > 0.) totalEmissiveRadiance += (diffuseColor.rgb+.02)*vec3(1.,.66,.33)*texture2D(uLamp, (vGr+vec2(3500.,4000.))/7000.).r*uNight*2.4;').replace('#include <color_fragment>', `#include <color_fragment>
       { vec4 a = texture2D(noiseT, vGr/110.); float c = texture2D(noiseT, vGr.yx/4.3).g;
         diffuseColor.rgb *= (.64 + .28*a.r + .22*a.g + .22*c)*mix(vec3(1.), vec3(1.13,1.,.8), a.r*a.g); }`); };
   const terrain = new THREE.Mesh(geo, mat);
@@ -528,7 +529,7 @@ for (const c of [...CHAINS].sort((a,b) => a.cls-b.cls)){
 // boardwalk along the downtown waterfront
 walks.add(GEO.walk, 7, { minY:1.6, lift:.55, step:3 });
 
-const noiseTex = (() => { const N=256, cv=document.createElement('canvas'); cv.width=cv.height=N; const g=cv.getContext('2d'), img=g.createImageData(N,N);
+const grainTex = (() => { const N=256, cv=document.createElement('canvas'); cv.width=cv.height=N; const g=cv.getContext('2d'), img=g.createImageData(N,N);
   for (let i=0;i<N*N;i++){ const v=hash(i%N+.37, (i/N|0)+.71)*255; img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=v; img.data[i*4+3]=255; }
   g.putImageData(img,0,0); const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; })();
 // light pools under the street lamps, baked top-down over the whole map (3.4 m per texel, filled in once the lamps are placed)
@@ -559,7 +560,7 @@ const GROUND_FX = {
 };
 function groundMat(kind, color, offset){
   const m = new THREE.MeshStandardMaterial({ color, roughness:.92, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:offset, polygonOffsetUnits:offset });
-  m.onBeforeCompile = s => { s.uniforms.uNight=uNight; s.uniforms.uNoise={ value:noiseTex }; s.uniforms.uLamp={ value:lampMap };
+  m.onBeforeCompile = s => { s.uniforms.uNight=uNight; s.uniforms.uNoise={ value:grainTex }; s.uniforms.uLamp={ value:lampMap };
     s.vertexShader = 'attribute vec4 aR; attribute vec3 aS; varying vec4 vR; varying vec3 vS; varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vS=aS; vW=position.xz;');
     s.fragmentShader = GROUND_PARS + '\n' + s.fragmentShader.replace('#include <color_fragment>', `{ ${GROUND_FX[kind]} }`).replace('#include <emissivemap_fragment>', 'if(uNight>0.) totalEmissiveRadiance += (diffuseColor.rgb+.03)*vec3(1.,.66,.33)*texture2D(uLamp,(vW+vec2(3500.,4000.))/7000.).r*uNight*3.;'); };
   m.customProgramCacheKey = () => 'ground-'+kind; return m;
@@ -658,7 +659,7 @@ const facU = (() => {
   layer('flat',()=>{ R(0,0,4,1,'#e6e6e6'); for (let i=0;i<900;i++) R(hash(i,1)*4,hash(i,2),.03,.03,`rgba(${hash(i,3)<.5?'0,0,0':'255,255,255'},.09)`); });
   const n=layers.length, col=new Uint8Array(W*B*4*n), msk=new Uint8Array(W*B*2*n); layers.forEach(([a,m],i) => { col.set(a,i*W*B*4); msk.set(m,i*W*B*2); });
   const tex=(data,format,cs)=>{ const t=new THREE.DataArrayTexture(data,W,B,n); t.format=format; t.colorSpace=cs; t.wrapS=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=4; t.unpackAlignment=1; t.needsUpdate=true; return { value:t }; };
-  return { uFac:tex(col,THREE.RGBAFormat,THREE.SRGBColorSpace), uMsk:tex(msk,THREE.RGFormat,THREE.NoColorSpace), uNoise:{ value:noiseTex }, uLamp:{ value:lampMap }, uNight };
+  return { uFac:tex(col,THREE.RGBAFormat,THREE.SRGBColorSpace), uMsk:tex(msk,THREE.RGFormat,THREE.NoColorSpace), uNoise:{ value:grainTex }, uLamp:{ value:lampMap }, uNight };
 })();
 // aF = bays along the wall, metres above the ground floor; aL = layers for ground floor, upper floors, blank wall, and a random seed;
 // aH = ground floor height, upper floor height, wall top, 1 for walls or 0 for roofs
