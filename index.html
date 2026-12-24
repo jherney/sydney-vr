@@ -358,7 +358,7 @@ const noiseTex = (() => {
   const [A,B,H]=fields, dx=new Float32Array(N*N), dy=new Float32Array(N*N), out=new Uint8Array(N*N*4);
   for (let y=0;y<N;y++) for (let x=0;x<N;x++){ const k=y*N+x; dx[k]=H[y*N+(x+N-1)%N]-H[y*N+(x+1)%N]; dy[k]=H[(y+N-1)%N*N+x]-H[(y+1)%N*N+x]; }
   [A,B,dx,dy].forEach((f,c) => { let lo=1e9, hi=-1e9; for (const v of f){ if(v<lo) lo=v; if(v>hi) hi=v; } if (c>1){ hi=Math.max(hi,-lo); lo=-hi; } for (let k=0;k<N*N;k++) out[k*4+c]=Math.round((f[k]-lo)/(hi-lo)*255); });
-  const t=new THREE.DataTexture(out,N,N); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=2; t.needsUpdate=true; return t;
+  const t=new THREE.DataTexture(out,N,N); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.needsUpdate=true; return t;
 })();
 
 /* sky dome: skyBase() is shared with the water so reflections and the horizon always agree */
@@ -415,14 +415,14 @@ scene.add(stars);
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
   geo.computeVertexNormals();
   { const a=geo.index.array, keep=[]; for (let i=0;i<a.length;i+=3) if (Math.max(pos.getY(a[i]),pos.getY(a[i+1]),pos.getY(a[i+2])) > -.2) keep.push(a[i],a[i+1],a[i+2]); geo.setIndex(keep); }   // the water is opaque: skip the hidden seabed
-  const mat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.95 });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors:true });
   mat.onBeforeCompile = sh => { sh.uniforms.noiseT = { value:noiseTex }; sh.uniforms.uNight = uNight; sh.uniforms.uLamp = { value:lampMap };
     sh.vertexShader = 'varying vec2 vGr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGr = position.xz;');
     sh.fragmentShader = 'varying vec2 vGr; uniform sampler2D noiseT, uLamp; uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', 'if (uNight > 0.) totalEmissiveRadiance += (diffuseColor.rgb+.02)*vec3(1.,.66,.33)*texture2D(uLamp, (vGr+vec2(3500.,4000.))/7000.).r*uNight*2.4;').replace('#include <color_fragment>', `#include <color_fragment>
       { vec4 a = texture2D(noiseT, vGr/110.); float c = texture2D(noiseT, vGr.yx/4.3).g;
         diffuseColor.rgb *= (.64 + .28*a.r + .22*a.g + .22*c)*mix(vec3(1.), vec3(1.13,1.,.8), a.r*a.g); }`); };
   const terrain = new THREE.Mesh(geo, mat);
-  terrain.receiveShadow = true; scene.add(terrain);
+  terrain.receiveShadow = true; terrain.renderOrder = .5; scene.add(terrain);   // drawn after buildings and streets, which hide most of it
 }
 
 /* ---------- water ---------- */
@@ -559,13 +559,13 @@ const GROUND_FX = {
     c*=mix(1.,(.74+.5*fract(sin(id*78.233)*43758.5)),near*(1.-edge))*(.86+.28*g); c*=1.-.62*rep(vR.y,.19,.008,fl)*(1.-edge); c*=1.-.5*ln(ax-hw+.28,.015,fw); diffuseColor.rgb=c;`
 };
 function groundMat(kind, color, offset){
-  const m = new THREE.MeshStandardMaterial({ color, roughness:.92, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:offset, polygonOffsetUnits:offset });
+  const m = new THREE.MeshLambertMaterial({ color, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:offset, polygonOffsetUnits:offset });
   m.onBeforeCompile = s => { s.uniforms.uNight=uNight; s.uniforms.uNoise={ value:grainTex }; s.uniforms.uLamp={ value:lampMap };
     s.vertexShader = 'attribute vec4 aR; attribute vec3 aS; varying vec4 vR; varying vec3 vS; varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vS=aS; vW=position.xz;');
     s.fragmentShader = GROUND_PARS + '\n' + s.fragmentShader.replace('#include <color_fragment>', `{ ${GROUND_FX[kind]} }`).replace('#include <emissivemap_fragment>', 'if(uNight>0.) totalEmissiveRadiance += (diffuseColor.rgb+.03)*vec3(1.,.66,.33)*texture2D(uLamp,(vW+vec2(3500.,4000.))/7000.).r*uNight*3.;'); };
   m.customProgramCacheKey = () => 'ground-'+kind; return m;
 }
-scene.add(paths.mesh(groundMat('path', 0xa39f96, -1)), roads.mesh(groundMat('road', 0x5b5d60, -2)), walks.mesh(groundMat('boards', 0xa07a52, -3)));
+[[walks,'boards',0xa07a52,-3], [roads,'road',0x5b5d60,-2], [paths,'path',0xa39f96,-1]].forEach(([r,kind,color,offset],i) => { const m=r.mesh(groundMat(kind, color, offset)); m.renderOrder=.1*(i+1); scene.add(m); });   // top layer first: less overdraw
 
 /* ---------- textures ---------- */
 function windowTex(cols, rows, { emissive=false, wall='#ffffff', glass='#3a4b57', litRatio=.6, door=false }={}){
@@ -658,12 +658,12 @@ const facU = (() => {
   layer('shingle',()=>{ for (let r=0;r<7;r++) for (let c=0;c<48;c++){ const v=178+hash(r+31,c+5)*77|0; R((c+(r%2)*.5)/12,r/7,1/12+.002,1/7+.002,`rgb(${v},${v},${v})`); R((c+(r%2)*.5)/12,r/7,.008,1/7,'rgba(0,0,0,.25)'); } for (let r=0;r<7;r++) R(0,(r+1)/7-.024,4,.024,'rgba(0,0,0,.3)'); });
   layer('flat',()=>{ R(0,0,4,1,'#e6e6e6'); for (let i=0;i<900;i++) R(hash(i,1)*4,hash(i,2),.03,.03,`rgba(${hash(i,3)<.5?'0,0,0':'255,255,255'},.09)`); });
   const n=layers.length, col=new Uint8Array(W*B*4*n), msk=new Uint8Array(W*B*2*n); layers.forEach(([a,m],i) => { col.set(a,i*W*B*4); msk.set(m,i*W*B*2); });
-  const tex=(data,format,cs)=>{ const t=new THREE.DataArrayTexture(data,W,B,n); t.format=format; t.colorSpace=cs; t.wrapS=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=4; t.unpackAlignment=1; t.needsUpdate=true; return { value:t }; };
+  const tex=(data,format,cs)=>{ const t=new THREE.DataArrayTexture(data,W,B,n); t.format=format; t.colorSpace=cs; t.wrapS=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=2; t.unpackAlignment=1; t.needsUpdate=true; return { value:t }; };
   return { uFac:tex(col,THREE.RGBAFormat,THREE.SRGBColorSpace), uMsk:tex(msk,THREE.RGFormat,THREE.NoColorSpace), uNoise:{ value:grainTex }, uLamp:{ value:lampMap }, uNight };
 })();
 // aF = bays along the wall, metres above the ground floor; aL = layers for ground floor, upper floors, blank wall, and a random seed;
 // aH = ground floor height, upper floor height, wall top, 1 for walls or 0 for roofs
-const facadeMat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.9, emissive:0xffffff, emissiveIntensity:0 });
+const facadeMat = new THREE.MeshLambertMaterial({ vertexColors:true, emissive:0xffffff, emissiveIntensity:0 });
 facadeMat.onBeforeCompile = s => {
   Object.assign(s.uniforms, facU);
   s.vertexShader = 'attribute vec2 aF; attribute vec4 aL,aH; varying vec2 vF; flat varying vec4 vL,vH; varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=aF; vL=aL; vH=aH; vW=position.xz;');
@@ -681,7 +681,6 @@ facadeMat.onBeforeCompile = s => {
     if(fWall>.5){ diffuseColor.rgb*=mix(.9+.2*fD,1.,fK.r)*mix(.68,1.,smoothstep(-.1,.9,fY)); if(fY<0.) diffuseColor.rgb=vec3(.27,.26,.25)*(.8+.3*fD);
       float e=vH.z-fY; if(e>0.&&e<.42&&vL.x>2.5) diffuseColor.rgb*=e<.07||e>.36?.5:1.22; else if(vL.x<2.5&&e>0.) diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,.5,e)); }
     else diffuseColor.rgb*=.86+.14*texture2D(uNoise,vW*.004).r+.14*texture2D(uNoise,vW*.09).r;`)
-  .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,fK.r);')
   .replace('#include <emissivemap_fragment>', `
     if(fK.r>.004){ float fShop=step(2.5,vL.x)*step(vL.x,6.5)*step(fFl,.5), fP=mix(fLay>5.5&&fLay<8.5?.5:.42,.8,fShop), fLit=mix(step(fR,fP),fP,fAA), fH=fract(fR*37.7);
     totalEmissiveRadiance*=fK.r*fLit*mix(vec3(1.,.47,.15),vec3(1.,.7,.38),fH)*mix(.45+.6*fH,.9,fShop)*mix(.3,.62,smoothstep(.008,.11,fT.g));
