@@ -34,7 +34,8 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
   padding-right:max(16px,env(safe-area-inset-right,0px));
   padding-block:calc(env(safe-area-inset-top,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 16px);
   display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
-#hud > *{pointer-events:auto}
+#hud > *, #bottom > *{pointer-events:auto}
+#hud > #bottom, #bottom > #hint{pointer-events:none}   /* empty HUD areas let drags through to the scene */
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 
 #brand{grid-column:1;grid-row:1;align-self:start;justify-self:start;padding:12px 14px;display:grid;gap:8px;max-width:min(100%,360px)}
@@ -75,23 +76,30 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
 #mapwrap{position:relative;flex:none;padding:6px}
 #minimap{display:block;width:176px;height:176px;border-radius:6px;cursor:crosshair}
 #mapwrap .cap{position:absolute;left:12px;top:10px;font-family:var(--f-mono);font-size:9.5px;letter-spacing:.12em;color:var(--fog);text-shadow:0 1px 2px #000;pointer-events:none}
-#card{flex:0 1 420px;min-width:0;padding:12px 14px;display:grid;gap:4px;transition:opacity .25s, transform .25s}
-#card[data-empty="true"]{opacity:0;transform:translateY(6px);pointer-events:none}
+#card{flex:0 1 420px;min-width:0;padding:12px 14px;display:grid;gap:4px;transition:opacity .25s, transform .25s, visibility .25s}
+#cardMore,#sheetClose,#bar{display:none}
+#card[data-empty="true"]{opacity:0;visibility:hidden;transform:translateY(6px);pointer-events:none}
 #card .k{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ember)}
 #card h3{margin:0;font-family:var(--f-display);font-stretch:85%;font-weight:700;font-size:20px;line-height:1.1;text-wrap:balance}
 #card p{margin:0;color:#cad6dc;line-height:1.45;font-size:13.5px;max-width:62ch}
 #hint{margin-left:auto;flex:none;align-self:flex-end;font-family:var(--f-mono);font-size:10.5px;color:var(--muted);text-align:right;line-height:1.6;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #hint kbd{font-family:inherit;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--fog);background:rgba(0,0,0,.3)}
 
-#help{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,10,14,.55);z-index:20;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
-#help .panel{max-width:460px;width:100%;padding:22px 22px 18px;display:grid;gap:12px;background:var(--panel-solid)}
+#help{position:fixed;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;background:rgba(5,10,14,.55);z-index:20;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-bottom,0px))}
+#help .panel{box-sizing:border-box;max-width:506px;width:100%;max-height:100%;overflow:auto;overscroll-behavior:contain;padding:22px 22px 18px;display:grid;gap:12px;background:var(--panel-solid)}
 #help h2{margin:0;font-family:var(--f-display);font-weight:800;font-stretch:72%;font-size:30px;line-height:1;text-transform:uppercase}
 #help p{margin:0;color:#cad6dc;line-height:1.5}
 #help dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px}
 #help dt{font-family:var(--f-mono);font-size:11.5px;color:var(--ember);white-space:nowrap}
 #help dd{margin:0;color:#cad6dc}
 #help .note{font-size:12px;color:var(--muted)}
+#startBtn{position:sticky;bottom:0;background:#1d2c35}
+#startBtn:hover{background:#2a3a43}
+body.touch .for-keys, body:not(.touch) .for-touch{display:none!important}
+#skip{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);z-index:25;padding:8px 14px;font-size:13px;white-space:nowrap;pointer-events:none}
+body.opening :is(#hud,#joy,#updown){visibility:hidden}
+body.opening :is(#hud,#joy,#updown) *{visibility:hidden}
 
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);z-index:30;font-family:var(--f-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 16px);transform:translateX(-50%);z-index:25;padding:8px 14px;font-size:13px;max-width:calc(100% - 32px)}
@@ -101,24 +109,67 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
 #updown{position:fixed;right:max(24px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(env(safe-area-inset-bottom,0px) + 24px);display:grid;gap:8px;z-index:5}
 #updown .btn{width:52px;padding:12px 0;background:var(--panel)}
 #placesToggle{display:none}
+body.touch #bottom{padding-bottom:150px}
+body.touch #hint{display:none}
 
-@media (max-width: 720px){
-  #hud{grid-template-columns:minmax(0,1fr)}
-  #brand{padding:10px 12px}
-  #brand h1{font-size:20px}
-  #readout{font-size:10.5px;gap:4px 10px}
-  #side{grid-column:1;grid-row:2;align-self:end;width:100%;max-height:55vh}
-  #side[data-open="false"] #places, #side[data-open="false"] header{display:none}
-  #placesToggle{display:block}
-  #controls{grid-template-columns:repeat(3,1fr)}
-  #bottom{flex-direction:column;align-items:stretch}
-  #mapwrap{position:fixed;right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 16px)}
-  #minimap{width:104px;height:104px}
+/* phones, upright or sideways: title and landmark pill on top, button bar below, everything else in a slide-up sheet.
+   Keep this query in step with `phone` in the script, which moves the nodes. */
+@media (max-width:720px), (max-height:480px){
+  :root{ --edge-l:max(8px,env(safe-area-inset-left,0px)); --edge-r:max(8px,env(safe-area-inset-right,0px)); --edge-t:calc(env(safe-area-inset-top,0px) + 8px); --edge-b:calc(env(safe-area-inset-bottom,0px) + 8px);
+    --above-bar:calc(var(--edge-b) + 68px); --stick:120px }
+  .btn{min-height:44px;display:grid;place-items:center}
+  #hud{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l)}
+  #brand{display:flex;align-items:center;gap:10px;padding:8px 12px;box-sizing:border-box}
+  #brand .eyebrow, #brand h1 span, #readout > :not(#mode-chip){display:none}
+  #brand h1{font-size:18px;white-space:nowrap}
+  #bar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;box-sizing:border-box;position:fixed;z-index:11;left:var(--edge-l);right:var(--edge-r);bottom:var(--edge-b);max-width:560px;margin-inline:auto}
+  #bar .btn{min-height:46px;font-size:13.5px}
+  #placesToggle{display:grid}
+
+  body.touch #bottom{padding:0}
+  #bottom{display:block;max-width:100%}
   #hint{display:none}
-  #card{flex:none}
-  body.touch #bottom{padding-bottom:150px}
+  #card{box-sizing:border-box;width:fit-content;max-width:min(100%,520px);padding:0 4px 0 12px;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;
+    max-height:calc(100vh - var(--edge-t) - 50px - var(--above-bar) - var(--stick) - 8px);max-height:calc(100dvh - var(--edge-t) - 50px - var(--above-bar) - var(--stick) - 8px);overflow:auto}
+  #card h3{font-size:15px;grid-column:1;grid-row:1}
+  #card .k{display:none}
+  #cardMore{display:grid;grid-column:2;grid-row:1;border-color:transparent;background:none;color:var(--ember);padding:0 10px;min-width:56px}
+  #card p{display:none;grid-column:1 / -1;padding:0 8px 12px 0}
+  #card[data-more="true"] p{display:block}
+
+  #side{position:fixed;z-index:10;left:var(--edge-l);right:var(--edge-r);bottom:var(--above-bar);width:auto;max-width:560px;margin-inline:auto;box-sizing:border-box;
+    height:min(100% - var(--edge-t) - var(--above-bar), 600px);max-height:none;background:var(--panel-solid);
+    display:grid;grid-template:"head head" auto "goto goto" auto "msg msg" auto "list list" minmax(0,1fr) "map ctl" auto / auto minmax(0,1fr);
+    transition:transform .25s ease-out, visibility .25s}
+  #side[data-open="false"]{visibility:hidden;transform:translateY(calc(100% + var(--above-bar)))}
+  #side header{grid-area:head;align-items:center;gap:10px;padding:6px 8px 6px 14px}
+  #side header small{margin-right:auto}
+  #sheetClose{display:grid;min-width:64px}
+  #goto{grid-area:goto} #gotoMsg{grid-area:msg;margin-top:0} #places{grid-area:list;overscroll-behavior:contain}
+  #goto input{min-height:44px;font-size:16px}
+  #goto .btn{min-width:52px}
+  #places button{min-height:48px;align-content:center}
+  #side #mapwrap{grid-area:map;align-self:center;margin:8px 0 8px 8px;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  #minimap{width:136px;height:136px}
+  #controls{grid-area:ctl;align-content:center;border-top:0}
+  .btn.wide{grid-column:auto}
+  /* what the open sheet covers must not take focus or taps */
+  body.sheet :is(#card,#cardMore,#joy,#updown,#updown .btn){visibility:hidden}
+
+  #joy{left:calc(var(--edge-l) + 8px);bottom:calc(var(--above-bar) + 8px);width:var(--stick);height:var(--stick);box-sizing:border-box}
+  #updown{right:calc(var(--edge-r) + 8px);bottom:calc(var(--above-bar) + 8px)}
+  #updown .btn{min-height:48px;padding:0}
+  #toast{top:calc(var(--edge-t) + 104px);width:max-content;box-sizing:border-box}
+  #help .panel{padding:18px 18px 14px;gap:10px}
 }
-@media (prefers-reduced-motion: reduce){ #card{transition:none} }
+@media (max-height:480px){
+  :root{ --stick:104px }
+  body.sheet :is(#brand,#mode-chip){visibility:hidden}
+  #side{max-width:760px;grid-template:"head head head" auto "goto map ctl" auto "msg map ctl" auto "list map ctl" minmax(0,1fr) / minmax(0,1fr) auto 176px;overflow:auto}
+  #side #mapwrap{align-self:start;margin:0}
+  #controls{align-content:start;padding:0 10px 8px}
+}
+@media (prefers-reduced-motion: reduce){ #card,#side{transition:none} }
 </style>
 </head><body>
 <div id="stage"></div>
@@ -136,7 +187,7 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
   </section>
 
   <aside id="side" class="panel" data-open="false" aria-label="Places and controls">
-    <header><h2>Places</h2><small>tap to fly</small></header>
+    <header><h2>Places</h2><small>tap to fly</small><button class="btn" id="sheetClose">Close</button></header>
     <form id="goto" role="search">
       <input id="gotoInput" type="search" list="gotoList" placeholder="Place, street or lat, lon" aria-label="Go to a place, street or coordinates" autocomplete="off">
       <button class="btn" type="submit">Go</button>
@@ -145,13 +196,14 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
     <p id="gotoMsg" role="status"></p>
     <ol id="places"></ol>
     <div id="controls">
-      <button class="btn" id="placesToggle" aria-expanded="false">Places</button>
+      <button class="btn" id="placesToggle" aria-expanded="false" aria-controls="side">Places</button>
       <button class="btn" id="modeBtn">Fly</button>
-      <button class="btn" id="todBtn">Day</button>
+      <button class="btn" id="todBtn" title="Time of day">Day</button>
       <button class="btn" id="tourBtn" aria-pressed="false">Tour</button>
-      <button class="btn" id="vrBtn" disabled title="Needs a WebXR headset browser">VR n/a</button>
+      <button class="btn" id="soundBtn" aria-pressed="false" title="Waves, wind and gulls (M)">Sound</button>
       <button class="btn" id="photoBtn" title="Save the current view as a PNG">Photo</button>
-      <button class="btn" id="helpBtn">Controls</button>
+      <button class="btn" id="vrBtn" disabled title="Needs a WebXR headset browser">VR n/a</button>
+      <button class="btn wide" id="helpBtn">Controls</button>
     </div>
   </aside>
 
@@ -160,27 +212,36 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
     <section id="card" class="panel" data-empty="true" aria-live="polite">
       <div class="k" id="cardK"></div>
       <h3 id="cardT"></h3>
+      <button class="btn" id="cardMore" aria-expanded="false" aria-controls="cardP">More</button>
       <p id="cardP"></p>
     </section>
-    <div id="hint"><kbd>W A S D</kbd> move · drag to look<br><kbd>Shift</kbd> faster · <kbd>F</kbd> fly · <kbd>Q</kbd>/<kbd>E</kbd> down/up<br><kbd>N</kbd> time of day · <kbd>T</kbd> tour</div>
+    <div id="hint"><kbd>W A S D</kbd> move · drag to look<br><kbd>Shift</kbd> faster · <kbd>F</kbd> fly · <kbd>Q</kbd>/<kbd>E</kbd> down/up<br><kbd>N</kbd> time of day · <kbd>T</kbd> tour · <kbd>M</kbd> sound</div>
   </div>
+
+  <div id="bar" class="panel" role="group" aria-label="Main controls"></div>
 </div>
 
 <div id="joy" hidden><i></i></div>
 <div id="updown" hidden><button class="btn" id="upBtn" aria-label="Up">▲</button><button class="btn" id="downBtn" aria-label="Down">▼</button></div>
 
 <div id="help">
-  <div class="panel" role="dialog" aria-labelledby="helpTitle">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
     <h2 id="helpTitle">Welcome to Sydney</h2>
-    <p>You're standing on the waterfront boardwalk beside the Big Fiddle, looking out over Sydney Harbour. Walk the streets, or take off and fly over downtown, Whitney Pier and Open Hearth Park.</p>
-    <dl>
-      <dt>W A S D / arrows</dt><dd>Move</dd>
+    <p>You start on the waterfront boardwalk beside the Big Fiddle, looking out over Sydney Harbour. Walk the streets, or take off and fly over downtown, Whitney Pier and Open Hearth Park.</p>
+    <dl class="for-touch">
+      <dt>Joystick</dt><dd>Move</dd>
+      <dt>Drag</dt><dd>Look around</dd>
+      <dt>Fly / Walk</dt><dd>Take off or land; ▲ and ▼ change height</dd>
+      <dt>Places</dt><dd>Search, map, photo, sound and VR</dd>
+    </dl>
+    <dl class="for-keys">
+      <dt>W A S D</dt><dd>Move</dd>
+      <dt>Arrow keys</dt><dd>Up and down move, left and right turn</dd>
       <dt>Drag</dt><dd>Look around</dd>
       <dt>Shift</dt><dd>Move faster</dd>
       <dt>F</dt><dd>Switch between walking and flying</dd>
       <dt>Q / E</dt><dd>Fly down / up</dd>
-      <dt>N · T</dt><dd>Time of day · guided tour</dd>
-      <dt>Touch</dt><dd>Joystick to move, drag to look</dd>
+      <dt>N · T · M</dt><dd>Time of day · guided tour · sound</dd>
       <dt>VR headset</dt><dd>Enter VR, left stick moves, right stick turns</dd>
     </dl>
     <p class="note">Stylized model. The coastline, streets and landmark positions come from OpenStreetMap data (&copy; OpenStreetMap contributors, ODbL). Buildings are generated, so their shapes and exact placement won't match the real city.</p>
@@ -188,7 +249,8 @@ body{background:var(--ink);color:var(--fog);font-family:var(--f-body);font-size:
   </div>
 </div>
 <div id="loading">Building Sydney…</div>
-<div id="toast" class="panel" hidden></div>
+<div id="skip" class="panel" role="status" hidden>Press any key or tap to skip</div>
+<div id="toast" class="panel" role="status" hidden></div>
 
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -196,6 +258,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const $ = s => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isTouch = matchMedia('(pointer: coarse)').matches;
+const phone = matchMedia('(max-width:720px), (max-height:480px)');   // same query as the phone layout in the CSS
 
 /* ---------- deterministic random ---------- */
 let seed = 902;
@@ -770,13 +833,14 @@ const player = { x:LM.fiddle[0]+20, z:LM.fiddle[1]-20, y:4, yaw:0, pitch:0, mode
 { const L=LANDMARKS[0]; const dx=L.at[0]-player.x, dz=L.at[1]-player.z; player.yaw=Math.atan2(-dx,-dz)+.12; player.pitch=.2; }
 const keys = new Set();
 addEventListener('keydown', e => {
+  if (e.key==='Escape' && sheetOpen){ setSheet(false); return; }
   if (e.target.matches && e.target.matches('input')) return;   // typing in the search box must not move the player
   if (e.target.closest && e.target.closest('button') && (e.key===' '||e.key==='Enter')) return;
   const k=e.key.toLowerCase();
   if (!$('#help').hidden){ if (k==='escape') $('#startBtn').click(); return; }
   keys.add(k);
   if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
-  if (k==='f') toggleMode(); if (k==='n') cycleTod(); if (k==='t') toggleTour();
+  if (k==='f') toggleMode(); if (k==='n') cycleTod(); if (k==='t') toggleTour(); if (k==='m' && !e.repeat && !e.ctrlKey && !e.metaKey) SOUND.toggle();
   if (flight && ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) { flight=null; stopTour(); }
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -784,7 +848,7 @@ addEventListener('blur', () => keys.clear());
 
 let drag=null, snapshot=false;
 const cv = renderer.domElement; cv.tabIndex = 0;
-cv.addEventListener('pointerdown', e => { drag={ id:e.pointerId, x:e.clientX, y:e.clientY }; cv.setPointerCapture(e.pointerId); cv.focus(); });
+cv.addEventListener('pointerdown', e => { setSheet(false); drag={ id:e.pointerId, x:e.clientX, y:e.clientY }; cv.setPointerCapture(e.pointerId); cv.focus(); });
 cv.addEventListener('pointermove', e => { if(!drag||drag.id!==e.pointerId) return; const s = e.pointerType==='touch' ? .006 : .0042; player.yaw += (e.clientX-drag.x)*s; player.pitch = clamp(player.pitch + (e.clientY-drag.y)*s, -1.45, 1.45); drag.x=e.clientX; drag.y=e.clientY; if(flight){flight=null; stopTour();} });
 const endDrag = e => { if (drag && drag.id===e.pointerId) drag=null; };
 cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
@@ -889,7 +953,7 @@ $('#tourBtn').onclick = toggleTour;
       target = hit.L || spot(hit.at, hit.name);
       msg.textContent = `Flying to ${hit.name}.`;
     }
-    stopTour(); flyTo(target); $('#gotoInput').blur(); if (innerWidth<=720) setSheet(false);
+    stopTour(); flyTo(target); $('#gotoInput').blur(); setSheet(false);
   };
 }
 
@@ -898,15 +962,108 @@ $('#tourBtn').onclick = toggleTour;
   const ol=$('#places');
   LANDMARKS.forEach((L,i) => { const li=document.createElement('li'); const b=document.createElement('button'); b.dataset.id=L.id;
     b.innerHTML = `<span class="n">${String(i+1).padStart(2,'0')}</span><span class="t"></span><span class="k"></span>`; b.querySelector('.t').textContent=L.name; b.querySelector('.k').textContent=L.kind;
-    b.onclick = () => { stopTour(); flyTo(L); if (innerWidth<=720) setSheet(false); }; li.appendChild(b); ol.appendChild(li); });
+    b.onclick = () => { stopTour(); flyTo(L); setSheet(false); }; li.appendChild(b); ol.appendChild(li); });
 }
-function setSheet(open){ $('#side').dataset.open=String(open); $('#placesToggle').setAttribute('aria-expanded',String(open)); $('#placesToggle').textContent = open ? 'Close' : 'Places'; }
-$('#placesToggle').onclick = () => setSheet($('#side').dataset.open!=='true');
+/* ---------- phone sheet, bar and landmark pill ---------- */
+let sheetOpen=false;
+function setSheet(open){   // on desktop the panel is always shown, so there is nothing to open or close
+  open = open && phone.matches; const side=$('#side'), was=sheetOpen, inside=side.contains(document.activeElement);
+  sheetOpen=open; side.dataset.open=String(open); side.inert = phone.matches && !open;
+  document.body.classList.toggle('sheet', open); $('#placesToggle').setAttribute('aria-expanded', String(open));
+  if (open && !was) $('#sheetClose').focus(); else if (was && !open && inside && phone.matches) $('#placesToggle').focus();
+}
+$('#placesToggle').onclick = () => setSheet(!sheetOpen);
+$('#sheetClose').onclick = () => setSheet(false);
+function setCardMore(open){ $('#card').dataset.more=String(open); const b=$('#cardMore'); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Less' : 'More'; }
+$('#cardMore').onclick = () => setCardMore($('#card').dataset.more!=='true');
+function placeControls(){   // the same buttons and map serve both layouts; only their container changes
+  const p=phone.matches, had=document.activeElement, main=['#placesToggle','#modeBtn','#todBtn','#tourBtn'].map($);
+  if (p){ $('#bar').append(...main); $('#side').insertBefore($('#mapwrap'), $('#controls')); }
+  else { $('#controls').prepend(...main); $('#bottom').prepend($('#mapwrap')); }
+  setSheet(false); if (had && had!==document.body && had!==document.activeElement) had.focus({ preventScroll:true });
+}
+phone.addEventListener('change', placeControls); placeControls();
 
-/* ---------- help / toast ---------- */
-$('#startBtn').onclick = () => { $('#help').hidden=true; cv.focus(); };
-$('#helpBtn').onclick = () => { $('#help').hidden=false; $('#startBtn').focus(); };
+/* ---------- help / opening / toast ---------- */
+let opening=null;   // { live, go(), finish() } until the first glide has landed
+function setHelp(open){
+  if (open) setSheet(false);
+  for (const s of ['#hud','#stage','#joy','#updown']) $(s).inert = open;
+  $('#help').hidden = !open; if (open) $('#startBtn').focus({ preventScroll:true }); else cv.focus();
+}
+$('#startBtn').onclick = () => { setHelp(false); if (opening) opening.go(); };
+$('#helpBtn').onclick = () => setHelp(true);
+function prepareOpening(){   // wait high over the harbour behind the welcome dialog, then glide to where the visitor stands
+  const [fx,fz]=LM.fiddle, aimY=Math.max(groundH(fx,fz),1.6)+9;
+  const S={ x:player.x, y:walkGround(player.x,player.z)+1.7, z:player.z, yaw:player.yaw, pitch:player.pitch };
+  const at=(u,v) => [fx+PIER.ux*u+PIER.vx*v, fz+PIER.uz*u+PIER.vz*v], [ax,az]=at(250,420), [bx,bz]=at(220,-40);
+  const look=(x,y,z) => { const d=Math.atan2(x-fx, z-fz)-S.yaw; return [Math.atan2(Math.sin(d),Math.cos(d)), Math.atan2(aimY-y, Math.hypot(fx-x,fz-z))]; };
+  const [endYaw,endPitch]=look(S.x,S.y,S.z);
+  const path = t => { const k=1-t, q=(a,b,c)=>k*k*a+2*k*t*b+t*t*c, x=q(ax,bx,S.x), y=q(120,60,S.y), z=q(az,bz,S.z), [dy,p]=look(x,y,z), e=smooth(.5,1,t);
+    return { x, y, z, yaw:S.yaw+dy-endYaw*e, pitch:p+(S.pitch-endPitch)*e }; };
+  const finish = () => { opening=null; flight=null; Object.assign(player,S); setMode('walk'); $('#skip').hidden=true; document.body.classList.remove('opening'); };
+  player.mode='fly'; Object.assign(player, path(0)); document.body.classList.add('opening');
+  flight = { from:{...player}, to:S, t:0, dur:Infinity, arc:0, path, end:finish };   // holds still until Start gives it a duration
+  opening = { live:false, finish, go(){ this.live=true; flight.dur=6; $('#skip').hidden=false; } };
+}
+for (const ev of ['keydown','pointerdown']) addEventListener(ev, e => {   // any press skips the glide, and does nothing else
+  if (!opening || !opening.live) return;
+  e.stopPropagation(); if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+  if (!e.repeat) opening.finish();
+}, true);
 let toastTimer; function toast(msg){ const t=$('#toast'); t.textContent=msg; t.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.hidden=true, 4200); }
+
+/* ---------- sound: synthesised waves, wind and gulls, off until asked for ---------- */
+const SOUND = (() => {
+  let ctx=null, on=false, master, waves, wind, noise, nextGull=0, sleepT, checkT;
+  const node = (type, props={}) => { const n=ctx['create'+type](); for (const k in props){ if (n[k] instanceof AudioParam) n[k].value=props[k]; else n[k]=props[k]; } return n; };
+  const chain = (...n) => { n.reduce((a,b) => (a.connect(b), b)); return n[0]; };
+  const lfo = (freq, depth, param) => { const o=node('Oscillator',{ frequency:freq }); chain(o, node('Gain',{ gain:depth }), param); o.start(); };
+  function build(){
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const buf=ctx.createBuffer(1, ctx.sampleRate*5, ctx.sampleRate), d=buf.getChannelData(0); for (let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    noise = node('BufferSource',{ buffer:buf, loop:true });
+    master = node('Gain',{ gain:0 }); master.connect(ctx.destination);
+    // waves: a low wash plus a little hiss, rising and falling with two slow swells that drift in and out of step
+    waves = node('Gain',{ gain:0 }); const swell=node('Gain',{ gain:.55 }); chain(swell, waves, master);
+    lfo(.11,.27,swell.gain); lfo(.067,.16,swell.gain);
+    chain(noise, node('BiquadFilter',{ type:'lowpass', frequency:480, Q:.3 }), swell);
+    chain(noise, node('BiquadFilter',{ type:'bandpass', frequency:2100, Q:.5 }), node('Gain',{ gain:.12 }), swell);
+    // wind: a narrow band of the same noise, wandering in pitch
+    wind = node('Gain',{ gain:0 }); const band=node('BiquadFilter',{ type:'bandpass', frequency:420, Q:1.4 }); chain(noise, band, wind, master);
+    lfo(.053,150,band.frequency); lfo(.131,60,band.frequency);
+    noise.start();
+  }
+  function gull(){
+    const n=2+Math.floor(Math.random()*4), base=850+Math.random()*350, vol=.02+Math.random()*.03;
+    const o=node('Oscillator',{ type:'sawtooth', frequency:base }), g=node('Gain',{ gain:0 }), out=ctx.createStereoPanner ? node('StereoPanner',{ pan:Math.random()*1.6-.8 }) : node('Gain');
+    chain(o, node('BiquadFilter',{ type:'bandpass', frequency:1900, Q:1.2 }), g, out, master);
+    let t=ctx.currentTime+.05; o.start(t);
+    for (let i=0;i<n;i++){ const len=.26+Math.random()*.16;
+      o.frequency.setValueAtTime(base,t); o.frequency.linearRampToValueAtTime(base*1.55,t+len*.3); o.frequency.linearRampToValueAtTime(base*.95,t+len);
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+len*.25); g.gain.linearRampToValueAtTime(0,t+len);
+      t += len+.07+Math.random()*.14; }
+    o.stop(t+.1); o.onended = () => out.disconnect();
+  }
+  const fade = (to, tau) => { const t=ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(to, t, tau); };
+  const sleep = (tau, ms) => { fade(0,tau); clearTimeout(sleepT); clearTimeout(checkT); sleepT=setTimeout(() => ctx.suspend().catch(()=>{}), ms); };
+  const show = () => $('#soundBtn').setAttribute('aria-pressed', String(on));
+  function fail(){ on=false; clearTimeout(checkT); show(); if (ctx){ ctx.close().catch(()=>{}); ctx=null; } toast('Sound is not available in this browser.'); }
+  function wake(){
+    clearTimeout(sleepT); clearTimeout(checkT); ctx.resume().catch(()=>{}); fade(.6,.5);
+    checkT = setTimeout(() => { if (on && !document.hidden && ctx.state!=='running') fail(); }, 2500);
+  }
+  function tick(){   // follow the listener: waves by distance to the shore, wind by height
+    if (!on || !ctx || ctx.state!=='running') return;
+    const t=ctx.currentTime, m=landM(player.x,player.z), h=Math.max(0, player.y-Math.max(groundH(player.x,player.z),0));
+    const shore = m<0 ? 1-.5*smooth(60,400,-m) : 1-.93*smooth(15,350,m);
+    waves.gain.setTargetAtTime(.5*shore/(1+h/90), t, .7); wind.gain.setTargetAtTime(.07+.4*smooth(5,320,h), t, .7);
+    if (t>nextGull){ if (nextGull && h<150 && Math.abs(m)<220 && Math.hypot(player.x-LM.fiddle[0],player.z-LM.fiddle[1])<700) gull(); nextGull=t+5+Math.random()*12; }
+  }
+  document.addEventListener('visibilitychange', () => { if (!on || !ctx) return; if (document.hidden) sleep(.03,150); else wake(); });
+  return { tick, toggle(){ on=!on; show(); if (!on){ sleep(.2,1200); return; } try { if (!ctx) build(); wake(); tick(); } catch { fail(); } } };
+})();
+$('#soundBtn').onclick = SOUND.toggle;
 
 /* ---------- WebXR ---------- */
 let xrYaw=0, snapCool=0;
@@ -944,7 +1101,7 @@ function drawMap(){
   mg.fillStyle='rgba(240,132,66,.22)'; mg.beginPath(); mg.moveTo(0,0); mg.arc(0,0,40,-Math.PI/2-.55,-Math.PI/2+.55); mg.closePath(); mg.fill();
   mg.fillStyle='#fff'; mg.strokeStyle='#0d171e'; mg.lineWidth=2; mg.beginPath(); mg.moveTo(0,-10); mg.lineTo(7,8); mg.lineTo(0,4); mg.lineTo(-7,8); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
 }
-mm.addEventListener('click', e => { const r=mm.getBoundingClientRect(); const x=MAP.x0+(e.clientX-r.left)/r.width*MAP.size, z=MAP.z0+(e.clientY-r.top)/r.height*MAP.size; stopTour(); flight=null;
+mm.addEventListener('click', e => { setSheet(false); const r=mm.getBoundingClientRect(); const x=MAP.x0+(e.clientX-r.left)/r.width*MAP.size, z=MAP.z0+(e.clientY-r.top)/r.height*MAP.size; stopTour(); flight=null;
   player.x=x; player.z=z; if (player.mode==='walk'){ if(!walkable(x,z)){ setMode('fly'); player.y=Math.max(groundH(x,z),0)+80; } } else player.y=Math.max(groundH(x,z),0)+80; });
 
 /* ---------- main loop ---------- */
@@ -987,9 +1144,10 @@ function update(dt){
   const inXR = renderer.xr.isPresenting;
   if (flight){
     flight.t += dt/flight.dur; const t=smooth(0,1,Math.min(flight.t,1)), A=flight.from, B=flight.to;
+    if (flight.path) Object.assign(player, flight.path(t)); else {
     player.x=lerp(A.x,B.x,t); player.z=lerp(A.z,B.z,t); player.y=lerp(A.y,B.y,t)+Math.sin(Math.PI*t)*flight.arc;
-    player.yaw=lerp(A.yaw,B.yaw,t); player.pitch=lerp(A.pitch,B.pitch,t);
-    if (flight.t>=1) flight=null;
+    player.yaw=lerp(A.yaw,B.yaw,t); player.pitch=lerp(A.pitch,B.pitch,t); }
+    if (flight.t>=1){ const done=flight.end; flight=null; if (done) done(); }
   } else {
     let mx=0, mz=0, my=0, turn=0;
     if (keys.has('w')||keys.has('arrowup')) mz+=1; if (keys.has('s')||keys.has('arrowdown')) mz-=1;
@@ -1054,7 +1212,8 @@ function update(dt){
     if (tour && LANDMARKS[tour.i] && !best) best = LANDMARKS[tour.i];
     if (flight && tour) best = LANDMARKS[tour.i];
     const id = best ? best.id : null;
-    if (id !== nearId){ nearId=id; const c=$('#card'); if (best){ $('#cardK').textContent=best.kind; $('#cardT').textContent=best.name; $('#cardP').textContent=best.text; c.dataset.empty='false'; } else c.dataset.empty='true'; }
+    if (id !== nearId){ nearId=id; setCardMore(false); const c=$('#card'); if (best){ $('#cardK').textContent=best.kind; $('#cardT').textContent=best.name; $('#cardP').textContent=best.text; c.dataset.empty='false'; } else c.dataset.empty='true'; }
+    SOUND.tick();
   }
 }
 addEventListener('resize', () => { camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
@@ -1063,9 +1222,12 @@ setMode('walk');
 // shareable view: #x,z,y,yaw,pitch,mode (restored on load, kept current while moving)
 {
   const m = /^#v=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(walk|fly)$/.exec(location.hash);
+  let restored=false;
   if (m){ const [x,z,y,yaw,pitch] = m.slice(1,6).map(Number);
-    if ([x,z,y,yaw,pitch].every(Number.isFinite)){ Object.assign(player,{ x:clamp(x,-3300,3300), z:clamp(z,-3900,2900), y, yaw, pitch:clamp(pitch,-1.45,1.45) }); setMode(m[6]); } }
-  setInterval(() => { if (renderer.xr.isPresenting) return;
+    if ([x,z,y,yaw,pitch].every(Number.isFinite)){ Object.assign(player,{ x:clamp(x,-3300,3300), z:clamp(z,-3900,2900), y, yaw, pitch:clamp(pitch,-1.45,1.45) }); setMode(m[6]); restored=true; } }
+  if (!restored && !reduceMotion) prepareOpening();
+  setHelp(true);
+  setInterval(() => { if (renderer.xr.isPresenting || opening) return;
     history.replaceState(null,'',`#v=${player.x.toFixed(0)},${player.z.toFixed(0)},${player.y.toFixed(1)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${player.mode}`); }, 1000);
 }
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(makeLabels, makeLabels);
